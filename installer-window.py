@@ -583,7 +583,7 @@ class Wizard:
         button, busy = self.out.talk_button()
         text = (f"  1.  Start Battle.net and WoW. \"Voice ready\" appears shortly after you enter the world.\n"
                 f"  2.  Hold {button}, speak, let go. Press {button} twice to choose who hears you.\n"
-                f"  3.  Another talk button? Press {button} twice, then Options > Talk button.")
+                f"  3.  Another talk button? Press {button} twice, then Settings > Talk button.")
         if busy:
             text += (f"\n\nNote: {busy} Both happen while you talk. Pick another talk button in the game, or clear {button} "
                      "in Steam: your WoW / Battle.net entry > Controller settings > Edit layout > Back grip buttons.")

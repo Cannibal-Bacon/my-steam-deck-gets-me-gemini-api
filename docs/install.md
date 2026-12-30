@@ -59,7 +59,7 @@ the microphone opens at your first press and closes after 2 minutes without use.
 
 ## Your talk button
 
-It is **R4** at first. To change it: press it twice, then **Options → Talk button**, and pick **L4**, **R4**, **L5**
+It is **R4** at first. To change it: press it twice, then **Settings → Talk button**, and pick **L4**, **R4**, **L5**
 or **R5**. The new button works at once.
 
 The app reads the button from the Deck itself. If the button you pick also does something in Steam's controller

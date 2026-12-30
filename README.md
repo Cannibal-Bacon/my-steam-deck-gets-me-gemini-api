@@ -17,9 +17,9 @@ Say “Anyone up for Deadmines?” and let go. It goes to your last chat.
 
 ## Pick who you’re talking to
 
-Press **R4** twice and aim with the right stick. Friends, whispers and recent people are under **Players**.
+Press **R4** twice and aim with the right stick. Whispers, friends and recent people each have their own spot. WoW’s own chat switches along.
 
-![The wheel: Say, Party, Guild, Players, Yell, Commands, World Chats and Options](docs/images/destination-wheel.png)
+![The wheel: Say, Party, Guild, Whisper, Friends, Recent People, Public, Emotes, Commands and Settings](docs/images/destination-wheel.png)
 
 ## Fix a word
 
@@ -29,7 +29,7 @@ Press **Y** while a message is waiting. Pick another word with the D-pad, or hol
 
 ## Send it your way
 
-Send at once, after a countdown, or when you press **A**. **Commands** has quick actions and emotes.
+Send at once, after a countdown, or when you press **A**. **Commands** has quick actions.
 
 ![Two wheels: when to send, and the quick commands](docs/images/send-options.png)
 
@@ -41,7 +41,7 @@ Send at once, after a countdown, or when you press **A**. **Commands** has quick
 | **R4 twice** | Open the wheel. **R4** or **B** closes it. |
 | **A** / **B** / **Y** | Send / drop / correct a waiting message. |
 
-Rather use **L4**, **L5** or **R5**? On the wheel: **Options › Talk button**.
+Rather use **L4**, **L5** or **R5**? On the wheel: **Settings › Talk button**.
 
 ## Install
 

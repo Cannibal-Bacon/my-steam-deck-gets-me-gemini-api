@@ -9,9 +9,10 @@
 --   WoW's own chat box is never touched: opening it from addon code made WoW block an action
 --   (native gamepad UI), and pressing Enter blind could get out of step with it.
 --   If another text field has focus (bag / auction house / recipe search), WoW gives the keys to that field:
---   the box doesn't open and the dictated text simply lands in that field.
+--   the box doesn't open and the dictated text simply lands in that field. The listening card still shows
+--   (see "another text field has focus").
 --
--- Signals:  Shift+F1..F8   highlight ring slot 1..8 (NW = 8 = Options at the top, Back in sub-rings)
+-- Signals:  Shift+F1..F10  highlight ring slot 1..10 (the top wheel has ten slots; every menu eight, NW = 8 = Back)
 --           Ctrl+Shift+F8  correction: select the chosen word (the tool then types its replacement)
 --           Ctrl+Shift+F9  correction: replacement typed     F10 listening   F11 transcribing   F12 idle
 --           Ctrl+Shift+F1  ring open     F2 ring close   F3 pick the highlighted slot
@@ -19,7 +20,7 @@
 --           Ctrl+Shift+F6  send the box (no-op if it's closed)   F7 correction (stop the countdown)
 -- The wheel's menus (topEntries / subEntries) must match service/ring.py (TOP / MENUS).
 
-local VERSION = "0.7.1"
+local VERSION = "0.8.0"
 local DEFAULTS = { countdown = 2.0, mode = "countdown", channel = { type = "SAY", sector = 1 }, whispers = {}, recent = {},
                    pos = "right" }
 -- The talk button, for the hints (Setup.lua, written by the app). No new locals: this file is near Lua's 200 limit.
@@ -317,11 +318,11 @@ local COMMANDS = {   -- run inside the tool's key press (a hardware event)
   { "Roll", function() RandomRoll(1, 100) end },
   { "Ready check", function() DoReadyCheck() end },
   { "Leave group", function() if C_PartyInfo and C_PartyInfo.LeaveParty then C_PartyInfo.LeaveParty() else LeaveParty() end end },
-  news = function()                                    -- Options > What's new
+  news = function()                                    -- Settings > What's new
     if not WowVoiceNews.show() then say("no list of changes in this version")
     elseif InCombatLockdown() then say("What's new opens when the fight ends.") end
   end,
-  -- Commands > Emotes: { label, the game's own name for it } (the game's chat menu and its own controller wheel
+  -- Emotes: { label, the game's own name for it } (the game's chat menu and its own controller wheel
   -- play them the same way; the game may refuse one, e.g. in a boss fight)
   emotes = { { "Wave", "WAVE" }, { "Thank", "THANK" }, { "Cheer", "CHEER" }, { "Dance", "DANCE" }, { "Laugh", "LAUGH" },
              { "Sorry", "APOLOGIZE" }, { "Bye", "BYE" } },
@@ -702,7 +703,15 @@ safe.script(ind, "OnUpdate", function(self)
 end)
 local placeIndicator                                    -- set by the wheel's layout (same place below it)
 
-local function indicatorDestination()
+local function indicatorDestination(field)              -- field: the words go into another text field, not to a channel
+  if field then
+    indSub:SetText("to")
+    indTarget:SetText("Text box")
+    indTarget:SetTextColor(1, 1, 1)
+    indPill:SetSize(indTarget:GetStringWidth() + 18, indTarget:GetStringHeight() + 10)
+    indPill:Show()
+    return
+  end
   if corr and corr:IsShown() then
     indSub:SetText("say the word again")
     indPill:Hide()
@@ -718,7 +727,7 @@ local function indicatorDestination()
   indPill:Show()
 end
 
-local function indicate(what)
+local function indicate(what, field)
   if what == nil then ind:Hide(); indWhat = nil return end
   if placeIndicator then placeIndicator() end
   if what ~= indWhat then indSince = GetTime() end
@@ -739,7 +748,7 @@ local function indicate(what)
     indText:SetTextColor(1, 0.8, 0.35)
     indDot:SetColorTexture(1, 0.75, 0.2, 1)
   end
-  indicatorDestination()
+  indicatorDestination(field)
   ind:Show()
 end
 
@@ -991,10 +1000,21 @@ local function layer(file, drawLayer, sub)
   t:SetPoint("CENTER")
   return t
 end
-local base = layer("wheel_base", "BACKGROUND")
-local stone = layer("wedge_stone", "BORDER")
-local defTex = layer("wedge_active", "ARTWORK", 0)      -- the ACTIVE destination: green wedge (design "A")
-local selTex = layer("wedge_select", "ARTWORK", 1)
+-- The top wheel has ten slots, every menu eight: two sets of the pictures that depend on it (ring.art[slots]).
+-- WoW finds new files only when it starts, and reads the TOC only then too: until its "X-Icons" is 3 the ten slots
+-- stand on the old eight-slice pictures.
+do
+  local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
+  local ok, v = pcall(function() return tonumber(get("MySteamDeckGetsMe", "X-Icons")) end)
+  ring.icons = ok and v or 0
+  local ten = ring.icons >= 3 and "_10" or ""
+  ring.art = {}
+  for n, tail in pairs({ [8] = "", [10] = ten }) do
+    ring.art[n] = { base = layer("wheel_base" .. tail, "BACKGROUND"),
+                    active = layer("wedge_active" .. tail, "ARTWORK", 0),   -- the ACTIVE destination: green (design "A")
+                    select = layer("wedge_select" .. tail, "ARTWORK", 1) }
+  end
+end
 local line = layer("line", "ARTWORK", 2)
 local hubTex = layer("hub", "ARTWORK", 3)
 -- The right stick: WoW's own gamepad icon (part of the game, nothing to ship). R4 isn't in WoW's sets
@@ -1049,7 +1069,7 @@ local status = ring:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 status:Hide()
 
 local slots = {}
-for i = 1, 8 do
+for i = 1, 10 do
   local s = {}
   s.icon = ring:CreateTexture(nil, "OVERLAY", nil, 1)
   s.tag = CreateFrame("Frame", nil, ring)                -- green "ACTIVE" tag under the active label
@@ -1079,7 +1099,8 @@ local function layout()
   local size = (DB and DB.wheelSize) or WHEEL
   local k = size / 512
   ring:SetSize(size, size + 130 * k)
-  for _, t in ipairs({ base, stone, defTex, selTex, line }) do t:SetSize(size, size) end
+  line:SetSize(size, size)
+  for _, set in pairs(ring.art) do for _, t in pairs(set) do t:SetSize(size, size) end end
   hubTex:SetSize(size * 136 / 512, size * 136 / 512)     -- the hub is its own sharp 256 px texture
   ring:ClearAllPoints()
   if DB.pos == "left" then ring:SetPoint("LEFT", UIParent, "LEFT", 40, 30)
@@ -1108,18 +1129,7 @@ local function layout()
   title:SetPoint("BOTTOM", ring, "CENTER", 0, size / 2 + 4 * k)
   status:ClearAllPoints()
   status:SetPoint("TOP", hintBar, "BOTTOM", 0, -2)
-  for i, s in ipairs(slots) do
-    local a = math.rad((i - 1) * 45)
-    local cx, cy = 140 * k * math.sin(a), 140 * k * math.cos(a)
-    s.icon:SetSize(50 * k, 50 * k)
-    s.icon:ClearAllPoints()
-    s.icon:SetPoint("CENTER", ring, "CENTER", cx, cy + 16 * k)
-    s.tag:SetSize(76 * k, 19 * k)
-    s.tag:ClearAllPoints()
-    s.tag:SetPoint("TOP", s.pill, "BOTTOM", 0, 1 * k)
-    s.pill:ClearAllPoints()
-    s.pill:SetPoint("TOP", s.icon, "BOTTOM", 0, 1 * k)
-  end
+  ring.k, ring.placed = k, nil                          -- (the slots take their places when they are drawn)
   -- the indicator sits below the hint bar, in the same spot whether the wheel is open or not
   placeIndicator = function()
     local hintH = size * 0.98 / 8 * 2.1
@@ -1142,35 +1152,52 @@ local function layout()
     indPill:ClearAllPoints()
     indPill:SetPoint("LEFT", indSub, "RIGHT", 6, 0)
   end
-  stone:SetRotation(math.rad(45))                       -- art points north; NW = 45 deg counter-clockwise
-  stone:Hide()                                          -- user: Options looks like the other sectors
+end
+
+-- n slots around the wheel (10 = the top wheel, 8 = a menu), and the pictures cut for that many
+function ring.place(n)
+  if ring.placed == n then return end
+  ring.placed = n
+  for count, set in pairs(ring.art) do
+    set.base:SetShown(count == n)
+    if count ~= n then set.active:Hide(); set.select:Hide() end
+  end
+  local k, r, size = ring.k, n == 10 and 146 or 140, n == 10 and 44 or 50
+  for i, s in ipairs(slots) do
+    local a = math.rad((i - 1) * 360 / n)
+    local cx, cy = r * k * math.sin(a), r * k * math.cos(a)
+    if n == 10 and i == 6 then cy = cy + 14 * k end      -- (two lines and the ACTIVE tag must fit above the rim)
+    s.icon:SetSize(size * k, size * k)
+    s.icon:ClearAllPoints()
+    s.icon:SetPoint("CENTER", ring, "CENTER", cx, cy + 16 * k)
+    s.tag:SetSize(76 * k, 19 * k)
+    s.tag:ClearAllPoints()
+    s.tag:SetPoint("TOP", s.pill, "BOTTOM", 0, 1 * k)
+    s.pill:ClearAllPoints()
+    s.pill:SetPoint("TOP", s.icon, "BOTTOM", 0, 1 * k)
+  end
 end
 
 local level, entries, highlight = "top", {}, nil       -- entries[i] = { label, value, kind, disabled, icon } or false
 -- the top slot a destination lives under (the green "active" wedge), by its kind of chat
 local SECTOR = { SAY = 1, PARTY = 2, RAID = 2, RAID_WARNING = 2, BATTLEGROUND = 2, INSTANCE_CHAT = 2, GUILD = 3,
-                 OFFICER = 3, WHISPER = 4, BN_WHISPER = 4, YELL = 5, CHANNEL = 7 }
+                 OFFICER = 3, WHISPER = 4, BN_WHISPER = 4, YELL = 7, CHANNEL = 7 }
 
--- The wheel's menus (= service/ring.py MENUS): top > Players > Whisper / Friends / Recent; top > Commands > Emotes;
--- top > World; top > Options > SendWhen / TalkButton. parent = where Back goes, title = the name shown in the hub.
+-- The wheel's menus (= service/ring.py MENUS): the top wheel opens Whisper, Friends, Recent, Public (Yell and the
+-- world chats), Emotes, Commands and Settings; Settings opens SendWhen and TalkButton. parent = where Back goes,
+-- title = the name shown above the wheel.
 -- In a fight the wheel shows the lists as they were when the fight started: WoW's secure side (the fight route)
 -- knows only those (wheelSync.sync writes them into it out of a fight), and both must agree on what a slot holds.
 -- wheelSync: frozen (lists per level), tookFocus, attr (what secRing holds), sync() and pick() (fight route, below)
 local wheelSync = { frozen = {}, tookFocus = false, attr = {},
-                    levels = { "top", "Players", "Whisper", "Friends", "Recent", "World", "Commands", "Emotes",
-                               "Options", "SendWhen", "TalkButton" },
-                    parent = { Whisper = "Players", Friends = "Players", Recent = "Players", Emotes = "Commands",
-                               SendWhen = "Options", TalkButton = "Options" },   -- every other menu: the top wheel
-                    title = { Recent = "Recent People", World = "World Chats", SendWhen = "When to send",
-                              TalkButton = "Talk button" },
-                    -- pictures added with these menus. WoW finds new files only when it starts, and reads the TOC
-                    -- only then too: until its "X-Icons: 2" is seen, the nearest older picture is shown.
-                    spare = { yell = "say", players = "friends", emotes = "commands", news = "commands" } }
-do
-  local get = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
-  local ok, v = pcall(function() return get("MySteamDeckGetsMe", "X-Icons") end)
-  if ok and v == "2" then wheelSync.spare = {} end
-end
+                    levels = { "top", "Whisper", "Friends", "Recent", "Public", "Emotes", "Commands",
+                               "Settings", "SendWhen", "TalkButton" },
+                    parent = { SendWhen = "Settings", TalkButton = "Settings" },   -- every other menu: the top wheel
+                    title = { Recent = "Recent People", SendWhen = "When to send", TalkButton = "Talk button" },
+                    people = { Whisper = 4, Friends = 5, Recent = 6 },   -- the lists of people: their top slots
+                    -- newer pictures, and the nearest older one that is shown until WoW's next start (ring.icons)
+                    spare = { yell = "say", emotes = "commands", news = "commands" } }
+if (ring.icons or 0) >= 2 then wheelSync.spare = {} end
 
 local ctxState = { outdated = false }                  -- voice context (see "voice context" below)
 
@@ -1181,21 +1208,19 @@ local function topEntries()
   elseif IsInRaid() then e[2] = { "Raid", { type = "RAID" }, "channel", false, "raid" }
   else e[2] = { "Party", { type = "PARTY" }, "channel", not inGroup(), "party" } end
   e[3] = { "Guild", { type = "GUILD" }, "channel", not IsInGuild(), "guild" }
-  e[4] = { "Players", "Players", "sub", false, "players" }
-  e[5] = { "Yell", { type = "YELL" }, "channel", false, "yell" }
-  e[6] = { ctxState.outdated and "|cffffa040Commands|r" or "Commands", "Commands", "sub", false, "commands" }
-  e[7] = { "World\nChats", "World", "sub", false, "world" }
-  e[8] = { "Options", "Options", "sub", false, "options" }
+  e[4] = { "Whisper", "Whisper", "sub", false, "whisper" }
+  e[5] = { "Friends", "Friends", "sub", false, "friends" }
+  e[6] = { "Recent\nPeople", "Recent", "sub", false, "recent" }
+  e[7] = { "Public", "Public", "sub", false, "world" }
+  e[8] = { "Emotes", "Emotes", "sub", false, "emotes" }
+  e[9] = { ctxState.outdated and "|cffffa040Commands|r" or "Commands", "Commands", "sub", false, "commands" }
+  e[10] = { "Settings", "Settings", "sub", false, "options" }
   return e
 end
 
 local function subEntries(name)
   local e = {}
-  if name == "Players" then
-    e[1] = { "Whisper", "Whisper", "sub", false, "whisper" }
-    e[2] = { "Friends", "Friends", "sub", false, "friends" }
-    e[3] = { "Recent\nPeople", "Recent", "sub", false, "recent" }
-  elseif name == "Options" then
+  if name == "Settings" then
     local now = "?"
     for _, o in ipairs(OPTIONS) do
       if DB.mode == o[2] and (o[2] ~= "countdown" or DB.countdown == o[3]) then now = o[1] end
@@ -1209,7 +1234,6 @@ local function subEntries(name)
     for i, c in ipairs(COMMANDS) do if i <= 6 then e[i] = { c[1], c[2], "command", false, "commands" } end end
     e[1][1] = (ctxState.outdated and "|cffffa040Refresh context|r" or "Refresh context")   -- saves the context for
               .. "\n|cffb0a890(reloads your UI)|r"                                        -- the tool
-    e[7] = { "Emotes", "Emotes", "sub", false, "emotes" }                                 -- W, next to Back
   elseif name == "Emotes" then
     for i, m in ipairs(COMMANDS.emotes) do if i <= 7 then e[i] = { m[1], m[2], "emote", false, "emotes" } end end
   elseif name == "TalkButton" then                      -- = service/ring.py BUTTON_SLOTS: left buttons on the left
@@ -1222,9 +1246,12 @@ local function subEntries(name)
     if name == "Whisper" then list = whisperList()
     elseif name == "Friends" then list = friendsList()
     elseif name == "Recent" then list = peopleList(DB.recent)
-    elseif name == "World" then list = worldList() end
+    elseif name == "Public" then                        -- everybody can read these: Yell first, then the world chats
+      list = worldList()
+      table.insert(list, 1, { "Yell", { type = "YELL" }, false, "yell" })
+    end
     for i, item in ipairs(list) do
-      if i <= 7 then e[i] = { item[1], item[2], "channel", item[3] or false, name == "World" and "channel" or "person" } end
+      if i <= 7 then e[i] = { item[1], item[2], "channel", item[3] or false, item[4] or (name == "Public" and "channel" or "person") } end
     end
   end
   for i = 1, 7 do if e[i] == nil then e[i] = false end end
@@ -1239,9 +1266,9 @@ end
 local function isSelected(i, e)
   if not e then return false end
   local ch = DB.channel
-  if level == "top" then return ch and SECTOR[ch.type] == i end
-  if level == "Players" then                            -- the list the person was picked from (else: Whisper)
-    return ch and (ch.type == "WHISPER" or ch.type == "BN_WHISPER") and (ch.sub or "Whisper") == e[2]
+  if level == "top" then                                -- a person: the list they were picked from (else: Whisper)
+    local at = ch and SECTOR[ch.type]
+    return at and (at == 4 and wheelSync.people[ch.sub or ""] or at) == i
   end
   if e[3] == "option" then
     local o = e[2]
@@ -1252,8 +1279,10 @@ local function isSelected(i, e)
 end
 
 local function draw()
-  local activeSlot
-  for i = 1, 8 do
+  local n, activeSlot = #entries, nil                    -- (an empty slot is false: the list is always whole)
+  ring.place(n)
+  local art, step = ring.art[n], 360 / n
+  for i = 1, #slots do
     local s, e = slots[i], entries[i]
     local active = isSelected(i, e) and true or false
     s.tag:SetShown(active)
@@ -1279,16 +1308,16 @@ local function draw()
     end
   end
   if activeSlot then                                    -- the green wedge on the active destination
-    defTex:SetRotation(-math.rad((activeSlot - 1) * 45)); defTex:Show()
+    art.active:SetRotation(-math.rad((activeSlot - 1) * step)); art.active:Show()
   else
-    defTex:Hide()
+    art.active:Hide()
   end
   if highlight then
-    local r = -math.rad((highlight - 1) * 45)            -- WoW rotates counter-clockwise
-    selTex:SetRotation(r); line:SetRotation(r)
-    selTex:Show(); line:Show()
+    local r = -math.rad((highlight - 1) * step)           -- WoW rotates counter-clockwise
+    art.select:SetRotation(r); line:SetRotation(r)
+    art.select:Show(); line:Show()
   else
-    selTex:Hide(); line:Hide()
+    art.select:Hide(); line:Hide()
   end
   title:SetText(level == "top" and "" or (wheelSync.title[level] or level))
 end
@@ -1300,7 +1329,7 @@ end
 
 local function flash(msg) end                          -- (the status line sat on top of the card: removed)
 
--- The talk button was picked in the wheel (Options > Talk button). The app switches on the same pick (it reads the
+-- The talk button was picked in the wheel (Settings > Talk button). The app switches on the same pick (it reads the
 -- controller, and it writes Setup.lua for the next load); here only what the hints show changes. Steam is not
 -- touched: if the button also does something in Steam's controller layout (the app read that into
 -- WowVoiceSetup.steam), the player is told, once, after the button is set.
@@ -1318,6 +1347,7 @@ local function openRing()
   note(string.format("ring: IsInGroup=%s members=%s party1=%s raid=%s guild=%s", tostring(IsInGroup and IsInGroup()),
        tostring(GetNumGroupMembers and GetNumGroupMembers()), tostring(UnitExists("party1")), tostring(IsInRaid()), tostring(IsInGuild())))
   layout()
+  requestFriends()                                     -- (Friends is one flick away: WoW needs a moment for the list)
   level, entries, highlight = "top", ringEntries("top"), nil
   if box:IsShown() and box:HasFocus() then             -- the wheel's keys must reach the bindings (fight route)
     box:ClearFocus(); wheelSync.tookFocus = true
@@ -1467,8 +1497,50 @@ wheelSync.cam = (function()
 end)()
 
 local function highlightSlot(i)
-  if not ring:IsShown() or i > 8 then return end
+  if not ring:IsShown() or i > #entries then return end
   if i ~= highlight then highlight = i; draw() end
+end
+
+-- WoW's own chat box follows a wheel pick (2026-12-30: it stayed on Say). The game keeps the box's channel in
+-- attributes: "stickyType" is what it goes back to each time it opens or closes, and only its own send changes it.
+-- ONLY plain attributes are written here, never the box's functions, text, focus or fields: a plain value set as an
+-- attribute does not mark the game's code as touched by us (the fight route rests on the same), while opening the
+-- box from our code did (v0.1.2, "interface action failed"). The game reads the same attributes for every macro line.
+-- The box draws its new name and colour itself when it opens; not in a party or guild, it falls back to Say itself.
+function wheelSync.chatFollows(ch)
+  local kind, tell, channel = ch.type, nil, nil
+  if kind == "BATTLEGROUND" then kind = BG_TYPE end
+  if kind == "NONE" or not (ChatTypeInfo and ChatTypeInfo[kind]) then return end
+  if kind == "WHISPER" then
+    tell = ch.target
+  elseif kind == "BN_WHISPER" then                      -- the game's box wants the friend's name, and finds the id by it
+    local acc = ch.target and C_BattleNet and C_BattleNet.GetAccountInfoByID and C_BattleNet.GetAccountInfoByID(ch.target)
+    tell = acc and acc.accountName
+    if hidden(tell) or not tell or not BNet_GetBNetIDAccount or BNet_GetBNetIDAccount(tell) ~= ch.target then tell = nil end
+  elseif kind == "CHANNEL" then
+    channel = tonumber(ch.target)
+    if not channel then return end
+  end
+  if (kind == "WHISPER" or kind == "BN_WHISPER") and (hidden(tell) or not tell or tell == "") then
+    note("WoW's chat box stays as it was: no name for " .. channelLabel(ch))
+    return
+  end
+  local moved = 0
+  for i = 1, NUM_CHAT_WINDOWS or 10 do
+    local eb = _G["ChatFrame" .. i .. "EditBox"]
+    local cf = _G["ChatFrame" .. i]
+    if eb and not (cf and cf.isTemporary)               -- (a whisper's own tab keeps its person)
+       and eb:GetAttribute("stickyType") ~= "VOICE_TEXT"
+       and not eb:HasFocus()                            -- (being typed in: its line must go where the box says)
+       and not (InCombatLockdown() and eb:IsProtected()) then
+      if tell then eb:SetAttribute("tellTarget", tell) end
+      if channel then eb:SetAttribute("channelTarget", channel) end
+      eb:SetAttribute("stickyType", kind)
+      eb:SetAttribute("chatType", kind)
+      moved = moved + 1
+    end
+  end
+  note("WoW's chat box -> " .. channelLabel(ch) .. " (" .. moved .. " windows)")
 end
 
 local highlightIndex
@@ -1491,7 +1563,7 @@ local function pick()                                  -- the tool picked the hi
     flash("")
     draw()
   elseif e[3] == "sub" then
-    if e[2] == "Friends" or e[2] == "Players" then requestFriends() end
+    if e[2] == "Friends" then requestFriends() end
     level, entries = e[2], ringEntries(e[2])
     local empty = true
     for i = 1, 7 do if entries[i] then empty = false end end
@@ -1501,10 +1573,12 @@ local function pick()                                  -- the tool picked the hi
     local ch = {}
     for k, v in pairs(e[2]) do ch[k] = v end
     ch.sector = SECTOR[ch.type]
-    if wheelSync.parent[level] == "Players" then ch.sub = level end   -- Whisper / Friends / Recent: marked in Players
+    if wheelSync.people[level] then ch.sub = level end   -- Whisper / Friends / Recent: that slot is marked active
     DB.channel = ch                                    -- the pick is the new default (disabled ones too:
     flash("Now: " .. channelLabel(ch))                  -- WoW then says why it can't send)
     if box:IsShown() and not combatShown then setBoxChannel(ch); fitBox() end   -- a waiting text goes there too
+    local ok, err = pcall(wheelSync.chatFollows, ch)    -- WoW's own chat box too
+    if not ok then note("WoW's chat box did not follow: " .. tostring(err)) end
     if wheelSync.pick then wheelSync.pick(ch) end                 -- the fight route follows (WoW's secure side saw the pick too)
     if ind:IsShown() then indicatorDestination() end
     draw()
@@ -1531,6 +1605,7 @@ safe.listen("SendChatMessage", function(_, chatType, _, target)
   local ch = { type = chatType, sector = SECTOR[chatType] }
   if chatType == "WHISPER" then
     ch.target = target and tostring(target)
+    if sameChannel(ch, DB.channel) then ch.sub = DB.channel.sub end   -- still marked in the list they were picked from
     remember(DB.whispers, ch.target)
   elseif chatType == "CHANNEL" then
     ch.target = tonumber(target) or target
@@ -1544,7 +1619,8 @@ if BNSendWhisper then
     if not DB or hidden(id) or not id then return end
     local acc = C_BattleNet and C_BattleNet.GetAccountInfoByID and C_BattleNet.GetAccountInfoByID(id)
     local label = acc and ((acc.accountName ~= "" and acc.accountName) or acc.battleTag) or "Battle.net"
-    DB.channel = { type = "BN_WHISPER", target = id, label = (label:gsub("#%d+$", "")), sector = 4, sub = "Friends" }
+    DB.channel = { type = "BN_WHISPER", target = id, label = (label:gsub("#%d+$", "")), sector = 4,
+                   sub = DB.channel and DB.channel.type == "BN_WHISPER" and DB.channel.target == id and DB.channel.sub or "Friends" }
   end)
 end
 
@@ -1574,10 +1650,11 @@ local CS = { F1 = openRing, F2 = closeRing, F3 = pick, F4 = openBox,
              F10 = function() indicate("listen") end, F11 = function() indicate("work") end,
              F12 = function() indicate(nil) end }
 local SH = {}
-for i = 1, 8 do SH["F" .. i] = function() highlightSlot(i) end end
--- Shift+F9 is still accepted from older apps that send a startup signal.
+for i = 1, 10 do SH["F" .. i] = function() highlightSlot(i) end end
+-- Shift+F9 with the wheel closed is still accepted from older apps that send a startup signal.
 local helloSeen = false
 SH.F9 = function()
+  if ring:IsShown() then highlightSlot(9) return end
   if helloSeen then return end
   helloSeen = true
   if not ind:IsShown() then
@@ -1603,6 +1680,29 @@ end
 safe.script(box, "OnKeyDown", focusedSignal)
 safe.script(catcher, "OnKeyDown", focusedSignal)         -- F5/F6/F7 arrive here while the catcher has the focus
 
+-- another text field has focus (WoW's chat, a whisper, the auction house or bag search): the keys go to that field,
+-- not to our bindings, so the listening card never showed there (2026-12-30). We listen along on the field that has
+-- the focus, and act on the card's signals only: the text is typed into that field, so our box must stay closed.
+-- Only HookScript, and nothing is written on the field: it may be the game's own.
+wheelSync.fields = setmetatable({}, { __mode = "k" })    -- fields we already listen on
+wheelSync.fieldSignal = function(self, key)
+  if not (IsShiftKeyDown() and IsControlKeyDown()) or not self:HasFocus() then return end
+  if key == "F10" then indicate("listen", true)
+  elseif key == "F11" then indicate("work", true)
+  elseif key == "F4" or key == "F12" then indicate(nil)   -- F4: the letters come now
+  else return end
+  note("C-S-" .. key .. " via another text field")
+end
+wheelSync.watchField = function()
+  local f = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+  if not f or f == box or f == catcher or wheelSync.fields[f] then return end
+  if f.IsForbidden and f:IsForbidden() then return end
+  if InCombatLockdown() and f:IsProtected() then return end   -- (after the fight)
+  wheelSync.fields[f] = true
+  safe.hook(f, "OnKeyDown", wheelSync.fieldSignal)
+end
+safe.ticker(0.1, wheelSync.watchField)
+
 ------------------------------------------------------------------ the fight route (2026-12-07)
 -- In a fight WoW 12 blocks SendChatMessage from addon code, but MACROS may still chat (Blizzard, 2026-03: during a
 -- boss encounter only group chat and whispers to people in the instance). So in a fight a dictation becomes a
@@ -1612,7 +1712,7 @@ safe.script(catcher, "OnKeyDown", focusedSignal)         -- F5/F6/F7 arrive here
 --   into secSend's macro. A, or the tool's Ctrl+Shift+F6, clicks secSend: WoW runs the line (/p, /ra, /i, /g,
 --   /s, /w Name, /N). B or Esc drops it. Then the keys are WoW's own again.
 -- Our ordinary code only SHOWS the text in the box (read-only, no focus, the pad buttons go to those bindings).
--- The wheel's keys (Shift+F1-8 highlight, Ctrl+Shift+F1/F2/F3 open/close/pick) click secRing, whose secure code
+-- The wheel's keys (Shift+F1-10 highlight, Ctrl+Shift+F1/F2/F3 open/close/pick) click secRing, whose secure code
 -- follows the wheel and moves the route's destination on a pick, in a fight too (2026-12-07: answering a friend in
 -- a fight went to Party, the destination from before the fight). wheelSync.sync copies the wheel's lists into it out of
 -- a fight; in a fight the wheel shows those same lists (frozen).
@@ -1693,7 +1793,7 @@ function wheelSync.sync()
   for _, lv in ipairs(wheelSync.levels) do
     local e = lv == "top" and topEntries() or subEntries(lv)
     snap[lv] = e
-    for i = 1, 8 do
+    for i = 1, #e do
       local x, v = e[i], { kind = false, sub = false, dest = false }
       if x then
         if x[3] == "back" then v.kind = "back"
@@ -1774,7 +1874,7 @@ local function makeSecure()
     self:GetFrameRef("send"):SetAttribute("macrotext", p .. t)
   ]])
 
-  -- the wheel, mirrored: clicks "open"/"close"/"pick"/"1".."8" (the tool's ring keys, bound in bindKeys)
+  -- the wheel, mirrored: clicks "open"/"close"/"pick"/"1".."10" (the tool's ring keys, bound in bindKeys)
   secRing = CreateFrame("Button", "WowVoiceSecRing", UIParent, "SecureHandlerClickTemplate")
   secRing:RegisterForClicks("AnyDown")
   SecureHandlerSetFrameRef(secRing, "key", secKey)
@@ -1885,7 +1985,7 @@ local function makeSecure()
     closeBox()
   end)
   local RING_SIGNAL = { open = { CS, "F1" }, close = { CS, "F2" }, pick = { CS, "F3" } }
-  for i = 1, 8 do RING_SIGNAL[tostring(i)] = { SH, "F" .. i } end
+  for i = 1, 10 do RING_SIGNAL[tostring(i)] = { SH, "F" .. i } end
   safe.hook(secRing, "OnClick", function(_, button)    -- after its secure code: our ordinary wheel
     local sig = RING_SIGNAL[button]
     if sig then onSignal(sig[1], sig[2], "binding") end
@@ -1913,7 +2013,7 @@ local function bindKeys()
       local b = _G[name] or CreateFrame("Button", name, UIParent)
       safe.script(b, "OnClick", function() onSignal(map, key, "binding") end)
       local ringButton = secRing and (map == CS and ({ F1 = "open", F2 = "close", F3 = "pick" })[key]
-                                      or map == SH and tonumber(key:sub(2)) and tonumber(key:sub(2)) <= 8 and key:sub(2))
+                                      or map == SH and tonumber(key:sub(2)) and tonumber(key:sub(2)) <= 10 and key:sub(2))
       if map == CS and key == "F4" and secBegin then
         SetOverrideBindingClick(bindOwner, true, prefix .. key, "WowVoiceSecBegin")
       elseif map == CS and key == "F8" and secBegin then
@@ -2108,7 +2208,7 @@ end
 
 ------------------------------------------------------------------ the "What's new" dialog
 -- The "What's new" dialog: shown on the first start of a new version, and on demand with
--- "/mydeck news" or the wheel's Options > What's new.
+-- "/mydeck news" or the wheel's Settings > What's new.
 -- It lists the changes of each version, the newest one highlighted, the older ones small and grey below (Release.lua, made from public-src/CHANGELOG.md by release.py).
 --
 -- It never blocks play: it appears WITHOUT the controller's focus, and every button still goes to the game. View
@@ -2663,7 +2763,7 @@ SlashCmdList.WOWVOICE = safe.wrap("/mydeck", function(msg)
   end
   local n = tonumber(msg:match("^size%s+(%d+)"))
   if n then DB.wheelSize = n; say("wheel size " .. n); if ring:IsShown() then layout(); draw() end return end
-  if msg == "news" then COMMANDS[7][2]() return end
+  if msg == "news" then COMMANDS.news() return end
   if msg == "close" then closeRing(); closeBox() return end
   local hold = msg:match("^camhold%s*(%a*)$")           -- the addon's own camera hold while the wheel is open
   if hold then

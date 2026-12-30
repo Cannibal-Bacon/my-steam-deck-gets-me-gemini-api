@@ -4,6 +4,7 @@ separate transparent layers, and a preview composite to compare with the referen
 
 Layers (512x512 unless noted, centre (256,256), radii from the handoff: outer 238, ring inner 210, hub 48):
   wheel_base     segmented leather disk + gold dividers + moss rune ring + 4 diamond ornaments
+  wheel_base_10, wedge_select_10, wedge_active_10   the same three with ten slices: the top wheel (its menus have 8)
   wedge_stone    the recessed grey stone wedge, drawn pointing NORTH (the addon rotates it to NW)
   wedge_select   amber selected wedge with bright edge, pointing NORTH (rotated to the selection)
   line           directional line from the hub with a bright tip, pointing NORTH (rotated)
@@ -591,8 +592,8 @@ def status_card(col):
 
 
 # ----------------------------------------------------------------- preview
-LABELS = ["Say", "Party", "Guild", "Whisper", "Friends", "Recent\nPeople", "World\nChats", "Options"]
-LABEL_ICONS = ["say", "party", "guild", "whisper", "friends", "recent", "world", "options"]
+LABELS = ["Say", "Party", "Guild", "Whisper", "Friends", "Recent\nPeople", "Public", "Emotes", "Commands", "Settings"]
+LABEL_ICONS = ["say", "party", "guild", "whisper", "friends", "recent", "world", "emotes", "commands", "options"]
 
 
 def rotate(img, deg):
@@ -606,23 +607,27 @@ def preview(layers, select, out):
         ref = Image.open(bgref).convert("RGBA").crop((1060, 80, 1660, 480)).resize((700, 466))
         view.alpha_composite(ref.filter(ImageFilter.GaussianBlur(8)).point(lambda v: v * 0.6), (0, 0))
     wheel = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-    wheel.alpha_composite(layers["wheel_base"])
-    wheel.alpha_composite(rotate(layers["wedge_active"], 0))      # preview: Say is the active destination
+    step = 360 / len(LABELS)
+    wheel.alpha_composite(layers["wheel_base_10"])
+    wheel.alpha_composite(rotate(layers["wedge_active_10"], 0))      # preview: Say is the active destination
     if select is not None:
-        wheel.alpha_composite(rotate(layers["wedge_select"], select * 45))
-        wheel.alpha_composite(rotate(layers["line"], select * 45))
+        wheel.alpha_composite(rotate(layers["wedge_select_10"], select * step))
+        wheel.alpha_composite(rotate(layers["line"], select * step))
     hubimg = layers["hub"].resize((136, 136), Image.LANCZOS)
     wheel.alpha_composite(hubimg, (int(C - 68), int(C - 68)))
-    font = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSerifCondensed-Bold.ttf", 21) if Path(
+    font = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSerifCondensed-Bold.ttf", 15) if Path(
         "/usr/share/fonts/TTF/DejaVuSerifCondensed-Bold.ttf").exists() else ImageFont.load_default()
     d = ImageDraw.Draw(wheel)
     for i, (label, ic) in enumerate(zip(LABELS, LABEL_ICONS)):
-        a = math.radians(i * 45)
-        cx, cy = C + 138 * math.sin(a), C - 138 * math.cos(a)
-        icn = layers["icon_" + ic].resize((46, 46), Image.LANCZOS)
-        wheel.alpha_composite(icn, (int(cx - 23), int(cy - 40)))
+        a = math.radians(i * step)                         # the addon's own places and sizes for ten (ring.place)
+        cx, cy = C + 146 * math.sin(a), C - 146 * math.cos(a)
+        icn = layers["icon_" + ic].resize((44, 44), Image.LANCZOS)
+        wheel.alpha_composite(icn, (int(cx - 22), int(cy - 16 - 22)))
         tb = d.multiline_textbbox((0, 0), label, font=font, align="center")
-        tx, ty = cx - (tb[2] - tb[0]) / 2, cy + 8
+        tw, th = tb[2] - tb[0], tb[3] - tb[1]
+        tx, ty = cx - tw / 2, cy + 12
+        d.rounded_rectangle((tx - 10, cy + 6, tx + tw + 10, cy + 6 + th + 14), radius=6, fill=(13, 10, 8, 225),
+                            outline=(158, 115, 43, 255), width=2)
         d.multiline_text((tx + 1.5, ty + 1.5), label, font=font, fill=(0, 0, 0, 220), align="center")
         d.multiline_text((tx, ty), label, font=font, fill=COL["text"] + (255,) if i != select else (255, 250, 230, 255),
                          align="center")
@@ -655,6 +660,10 @@ def icon_sheet(layers, out):
     sheet.convert("RGB").save(out)
 
 
+def ten_slices():
+    return {"wheel_base_10": wheel_base(10), "wedge_select_10": wedge_select(10), "wedge_active_10": wedge_active(10)}
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--out", default=str(ADDON))
@@ -675,6 +684,7 @@ def main():
     layers["bar_fill"] = bar_fill()
     layers["badge_selected"] = badge_selected()
     layers["wedge_active"] = wedge_active()
+    layers.update(ten_slices())
     layers["active_tag"] = active_tag()
     layers["icon_round"] = round_icon()
     layers["stick_base"] = stick_base()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The talk button: which back button of the Deck the player holds to talk (L4, R4, L5 or R5; R4 unless chosen).
 
-It is chosen in the game: the wheel's Options > Talk button (the app sees the pick, it drives the wheel). It is saved
+It is chosen in the game: the wheel's Settings > Talk button (the app sees the pick, it drives the wheel). It is saved
 in service/settings.json ("button"), where the app reads it at its start.
 The addon shows the button in its hints, but WoW doesn't let addons read files. So the app writes it into the addon's
 Setup.lua, which WoW loads with the addon; again at each start, because an addon update brings its own Setup.lua.
@@ -45,7 +45,7 @@ def setup_text(button, steam=None):
     """Setup.lua. steam = {button: words that finish "In Steam, L5 also ..."}; anything odd in them is left out."""
     items = ", ".join(f'{b} = "{w}"' for b, w in sorted((steam or {}).items())
                       if b in BUTTONS and re.fullmatch(r"[A-Za-z0-9 '()_-]{1,80}", w))
-    return ("-- written by the app: the talk button (change it in the wheel: Options > Talk button), and what the back\n"
+    return ("-- written by the app: the talk button (change it in the wheel: Settings > Talk button), and what the back\n"
             "-- buttons also do in Steam's controller layout (the addon warns when one of those becomes the talk button)\n"
             f'WowVoiceSetup = {{ button = "{button}", steam = {{ {items} }} }}\n')
 

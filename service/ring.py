@@ -3,8 +3,8 @@ WowVoice addon decides WHAT a slot is (channels, names, commands: only WoW knows
 
 8 slots clockwise from the top (design: design/handoff, concept B). Push the stick towards a slot (highlight),
 let it go back to the middle = pick. In every sub-ring the NW slot (8, the grey stone sector) is "Back".
-The menus (MENUS): the top wheel has Say, Party, Guild, Players, Yell, Commands, World, Options. Players holds
-Whisper, Friends and Recent; Commands holds Emotes; Options holds When to send and Talk button.
+The menus (MENUS): the top wheel has ten slots: Say, Party, Guild, Whisper, Friends, Recent, Public (Yell and the
+world chats), Emotes, Commands, Settings (When to send, Talk button, What's new). Every other menu has eight.
 A pick of a slot that is always empty (EMPTY) does nothing: the wheel stays open. In the lists that WoW fills
 (whispers, friends, recent people, world chats) the app can't see which slots are empty: there such a pick changes
 nothing in the game and closes the wheel.
@@ -15,7 +15,7 @@ The wheel opens on a double press of the talk button.
   tap-hold  (2nd press held RELEASE_PICKS or longer): letting go picks what the stick points at (release());
             nothing aimed at = it closes. A sub-ring picked this way stays open like tap-tap.
 Signals to the addon (keys that type nothing):
-  Shift+F1..F8     highlight slot 1..8
+  Shift+F1..F10    highlight slot 1..10 (9 and 10: only the top wheel of an addon with X-Compat 3)
   Ctrl+Shift+F1    ring open          Ctrl+Shift+F2  ring close         Ctrl+Shift+F3  pick the highlighted slot
 The camera stays still through the addon (two frames of its own hear the sticks while the wheel is open and keep the
 right one from the camera), so nothing here holds sticks or plays movement keys, and Steam's mode shift on the
@@ -29,14 +29,20 @@ import time
 # Must match the addon (topEntries / subEntries). Slots count from 0 here, from 1 in the addon.
 # TOP = the top wheel, for the log. MENUS = the slots that open another menu; every other slot closes the wheel
 # (a channel, a name, a command, a choice); what is in them only WoW knows.
-TOP = ["Say", "Party", "Guild", "Players", "Yell", "Commands", "World", "Options"]    # Party = Raid/BG when in one
-MENUS = {"top": {3: "Players", 5: "Commands", 6: "World", 7: "Options"},
-         "Players": {0: "Whisper", 1: "Friends", 2: "Recent"},
-         "Commands": {6: "Emotes"},                                # W, next to Back
-         "Options": {0: "When to send", 1: "Talk button"}}
+TOP = ["Say", "Party", "Guild", "Whisper", "Friends", "Recent", "Public", "Emotes", "Commands",
+       "Settings"]                                                # Party = Raid/BG when in one
+MENUS = {"top": {3: "Whisper", 4: "Friends", 5: "Recent", 6: "Public", 7: "Emotes", 8: "Commands", 9: "Settings"},
+         "Settings": {0: "When to send", 1: "Talk button"}}
 SEND_MENU = "When to send"                                        # its slots 1-5 = OPTIONS
-EMPTY = {"Players": {3, 4, 5, 6}, "Options": {3, 4, 5, 6},        # the slots that never hold anything: a pick there
+EMPTY = {"Commands": {6}, "Settings": {3, 4, 5, 6},               # the slots that never hold anything: a pick there
          "When to send": {5, 6}, "Talk button": {0, 1, 4}}        # does nothing (only the menus the app knows whole)
+# The same for an addon with X-Compat 2 (v0.7.0 and v0.7.1): eight slots on the top wheel.
+TOP_2 = ["Say", "Party", "Guild", "Players", "Yell", "Commands", "World", "Options"]
+MENUS_2 = {"top": {3: "Players", 5: "Commands", 6: "World", 7: "Options"},
+           "Players": {0: "Whisper", 1: "Friends", 2: "Recent"},
+           "Commands": {6: "Emotes"},                              # W, next to Back
+           "Options": {0: "When to send", 1: "Talk button"}}
+EMPTY_2 = {"Players": {3, 4, 5, 6}, "Options": {3, 4, 5, 6}, "When to send": {5, 6}, "Talk button": {0, 1, 4}}
 # The same for an addon before X-Compat 2 (v0.6.6 and older): no Players, Yell, Emotes or Talk button; the ways to
 # send are Options' own slots 1-5, Commands is in Options.
 TOP_1 = ["Say", "Party", "Guild", "Whisper", "Friends", "Recent", "World", "Options"]
@@ -78,7 +84,8 @@ class RingSession:
         window in front): asked twice a second. held = the press that opened it is still down (release() follows)."""
         self.held = held
         self.layout, self.on_button = layout, on_button   # layout = the addon's X-Compat: which menus it has
-        self.top, self.menus, self.send_menu, self.empty = ((TOP, MENUS, SEND_MENU, EMPTY) if layout >= 2
+        self.top, self.menus, self.send_menu, self.empty = ((TOP, MENUS, SEND_MENU, EMPTY) if layout >= 3
+                                                            else (TOP_2, MENUS_2, SEND_MENU, EMPTY_2) if layout == 2
                                                             else (TOP_1, MENUS_1, SEND_MENU_1, EMPTY_1))
         self.parent = {sub: menu for menu, subs in self.menus.items() for sub in subs.values()}
         self.settle = False               # a sub-ring opened by letting go: the stick goes back to the middle first

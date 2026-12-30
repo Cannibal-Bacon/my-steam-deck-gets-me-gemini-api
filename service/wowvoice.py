@@ -607,7 +607,7 @@ def main():
                                         "countdown": args.countdown, "button": args.button}, indent=1))
 
     def set_talk_button(name):
-        """Picked in the wheel (Options > Talk button); the addon changed its hints on the same pick. Steam's layout
+        """Picked in the wheel (Settings > Talk button); the addon changed its hints on the same pick. Steam's layout
         is not touched: if the button does something there too, the addon says so (Setup.lua carries it)."""
         old = args.button
         if name != old:
@@ -620,8 +620,8 @@ def main():
         log(f"talk button: {old} -> {name}" if name != old else f"talk button: stays {name}")
 
     def wheel_layout():
-        """2 = the addon in WoW has the menus of v0.7.0 (X-Compat 2 in its TOC): Players, Yell and Commands on the top
-        wheel, Options > Talk button. 1 = an older addon with other menus: the app must read a pick as that addon
+        """The X-Compat number in the TOC of the addon in WoW = which menus its wheel has. 3 = ten slots on the top
+        wheel; 2 = eight, with Players and Options (v0.7.0, v0.7.1); 1 = older. The app must read a pick as that addon
         does (ring.py), or a flick could become a new talk button."""
         try:
             return max((updater.addon_compat(d) for d in updater.addon_dirs()), default=1)

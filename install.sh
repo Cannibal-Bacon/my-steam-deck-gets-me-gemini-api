@@ -9,7 +9,7 @@
 # Options: --no-addon (don't copy the WoW addon: you get it from CurseForge), --only-addon (copy the addon into WoW
 #          and nothing else), --no-service (don't set up the autostart and the menu-bar icon), --button L4 (set the
 #          talk button here; without it the button stays what it is, R4 at first. You change it in the game: press
-#          it twice > Options > Talk button).
+#          it twice > Settings > Talk button).
 # WoW is found wherever it is (service/wowfolders.py: Steam, Lutris, Bottles, another drive). If it is not, show it:
 #   python3 ~/my-steam-deck-gets-me/service/wowfolders.py set "/the/folder/named/World of Warcraft"
 set -euo pipefail
@@ -118,7 +118,7 @@ step "5/5 Autostart, the menu-bar icon and your talk button"
 PY="$DIR/envs/sherpa/bin/python"
 BUTTON="${BUTTON:-$("$PY" "$DIR/service/talkbutton.py" get)}"   # R4, or what was chosen before
 "$PY" "$DIR/service/talkbutton.py" set "$BUTTON"      # for the app, and for the hints the addon shows
-ok "hold $BUTTON to talk (change it in the game: press it twice > Options > Talk button)"
+ok "hold $BUTTON to talk (change it in the game: press it twice > Settings > Talk button)"
 if [ "$SERVICE" = 0 ]; then
   ok "autostart and menu-bar icon skipped (--no-service)"
 else
@@ -139,7 +139,7 @@ echo; line
 printf '\033[1;32m  All done!\033[0m\n\n'
 echo '  1. Start Battle.net and WoW. "Voice ready" appears shortly after you enter the world.'
 echo "  2. Hold $BUTTON, speak, let go. Press $BUTTON twice to choose who hears you."
-echo "  3. Another talk button? Press $BUTTON twice > Options > Talk button."
+echo "  3. Another talk button? Press $BUTTON twice > Settings > Talk button."
 [ "$SERVICE" = 1 ] && echo "  The icon in the desktop's menu bar pauses, restarts or quits the app."
 if [ -n "$busy" ]; then
   echo
