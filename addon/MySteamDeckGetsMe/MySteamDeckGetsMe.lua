@@ -20,7 +20,7 @@
 --           Ctrl+Shift+F6  send the box (no-op if it's closed)   F7 correction (stop the countdown)
 -- The wheel's menus (topEntries / subEntries) must match service/ring.py (TOP / MENUS).
 
-local VERSION = "0.8.0"
+local VERSION = "0.8.1"
 local DEFAULTS = { countdown = 2.0, mode = "countdown", channel = { type = "SAY", sector = 1 }, whispers = {}, recent = {},
                    pos = "right" }
 -- The talk button, for the hints (Setup.lua, written by the app). No new locals: this file is near Lua's 200 limit.
@@ -205,7 +205,8 @@ local function friendsList()                           -- online first, then off
       table.insert(info.connected and online or offline, item)
     end
   end
-  -- Battle.net friends: playing WoW on this realm -> whisper the character; otherwise a Battle.net whisper
+  -- Battle.net friends: always a Battle.net whisper, also while they play on this realm (the user's rule, 2026-12-31).
+  -- .character = who they play here: only for the names the tool knows (nameSources, the context)
   local bn = BNGetNumFriends and BNGetNumFriends() or 0
   for i = 1, bn do
     local acc = C_BattleNet and C_BattleNet.GetFriendAccountInfo and C_BattleNet.GetFriendAccountInfo(i)
@@ -213,12 +214,10 @@ local function friendsList()                           -- online first, then off
       local game = acc.gameAccountInfo or {}
       local name = (acc.accountName and acc.accountName ~= "" and acc.accountName) or acc.battleTag or "?"
       name = name:gsub("#%d+$", "")
-      local item
-      if game.isOnline and game.clientProgram == "WoW" and game.characterName and game.characterName ~= ""
-         and (not game.realmName or game.realmName == GetRealmName()) then
-        item = { game.characterName, { type = "WHISPER", target = game.characterName }, false }
-      else
-        item = { name, { type = "BN_WHISPER", target = acc.bnetAccountID, label = name }, not acc.isOnline }
+      local item = { name, { type = "BN_WHISPER", target = acc.bnetAccountID, label = name, tag = acc.battleTag }, not acc.isOnline }
+      if game.isOnline and game.clientProgram == "WoW" and not hidden(game.characterName) and game.characterName
+         and game.characterName ~= "" and (not game.realmName or game.realmName == GetRealmName()) then
+        item.character = game.characterName
       end
       table.insert(acc.isOnline and online or offline, item)
     end
@@ -253,7 +252,17 @@ local function bnItem(entry)
   local name = acc and acc.accountName and acc.accountName ~= "" and acc.accountName or tag
   name = name:gsub("#%d+$", "")
   if not acc then return { name, { type = "BN_WHISPER", label = name }, true } end   -- no longer a friend: greyed
-  return { name, { type = "BN_WHISPER", target = acc.bnetAccountID, label = name }, not acc.isOnline }
+  return { name, { type = "BN_WHISPER", target = acc.bnetAccountID, label = name, tag = tag }, not acc.isOnline }
+end
+
+-- The destination is saved, but a friend's account ID and shown name are only good for one session: after a relog the
+-- old ID can be somebody else. So they are looked up again by BattleTag before they are shown or sent to. Not found =
+-- no target: it is not sent. (Not in a fight: nothing goes to Battle.net then, and the game may hide the names.)
+function OPTIONS.friendNow(ch)
+  if not ch or ch.type ~= "BN_WHISPER" or not ch.tag or InCombatLockdown() then return end
+  local acc = bnFriend(ch.tag)
+  ch.target = acc and acc.bnetAccountID or nil
+  ch.label = ((acc and acc.accountName and acc.accountName ~= "" and acc.accountName) or ch.tag):gsub("#%d+$", "")
 end
 
 -- Whisper sub-ring, like WoW's own whispering (user's rule, 2026-11-30):
@@ -462,6 +471,7 @@ end
 
 local function setBoxChannel(ch)                       -- where the box sends; a wheel pick moves a waiting text
   boxChannel = ch
+  OPTIONS.friendNow(ch)
   header:SetText(channelLabel(ch) .. ":")
   header:SetTextColor(channelColor(ch))
   box:SetFontObject(ChatFontNormal)                     -- font first: it would reset the colour
@@ -576,6 +586,7 @@ local function sendBox(why)
   if text == "" then closeBox("empty"); return end
   local ch = boxChannel or DB.channel
   if ch.type == "BATTLEGROUND" and BG_TYPE ~= "BATTLEGROUND" then ch = { type = BG_TYPE, sector = 2 } end
+  OPTIONS.friendNow(ch)
   if ch.type == "NONE" then say("no recipient picked: not sent"); closeBox("no recipient"); return end
   if ch.type == "BN_WHISPER" and not ch.target then
     say("|cffff8060" .. (ch.label or "that friend") .. " isn't in your Battle.net friends any more: not sent|r")
@@ -602,6 +613,7 @@ end
 local function sendHeld()                              -- the fight is over (PLAYER_REGEN_ENABLED)
   local h = table.remove(held, 1)
   if not h then return end
+  OPTIONS.friendNow(h.ch)
   local ok, err = sendNow(h.text, h.ch)
   note((ok and "sent held text to " or "held text NOT sent to ") .. channelLabel(h.ch) .. (ok and "" or (": " .. tostring(err))))
   if ok then
@@ -719,6 +731,7 @@ local function indicatorDestination(field)              -- field: the words go i
   end
   local ch = DB and DB.channel
   if not ch then indSub:SetText(""); indPill:Hide() return end
+  OPTIONS.friendNow(ch)
   local target = channelLabel(ch):gsub("^To ", "")       -- just the target: Say, Party, Jorin, 2. Trade ...
   indSub:SetText("to")
   indTarget:SetText(target)
@@ -825,7 +838,7 @@ local function nameSources()
   end
   for _, n in ipairs(DB.whispers) do if not n:find("^bn:") then add(n) end end   -- (friends come via friendsList)
   for _, n in ipairs(DB.recent) do add(n) end
-  for _, item in ipairs(friendsList()) do add(item[1]); if item[2].target and item[2].type == "WHISPER" then add(item[2].target) end end
+  for _, item in ipairs(friendsList()) do add(item.character or item[1]) end
   for _, n in ipairs(guildNames) do add(n) end
   local unit = IsInRaid() and "raid" or "party"
   for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do add(UnitName(unit .. i)) end
@@ -1348,6 +1361,7 @@ local function openRing()
        tostring(GetNumGroupMembers and GetNumGroupMembers()), tostring(UnitExists("party1")), tostring(IsInRaid()), tostring(IsInGuild())))
   layout()
   requestFriends()                                     -- (Friends is one flick away: WoW needs a moment for the list)
+  OPTIONS.friendNow(DB.channel)
   level, entries, highlight = "top", ringEntries("top"), nil
   if box:IsShown() and box:HasFocus() then             -- the wheel's keys must reach the bindings (fight route)
     box:ClearFocus(); wheelSync.tookFocus = true
@@ -1620,6 +1634,7 @@ if BNSendWhisper then
     local acc = C_BattleNet and C_BattleNet.GetAccountInfoByID and C_BattleNet.GetAccountInfoByID(id)
     local label = acc and ((acc.accountName ~= "" and acc.accountName) or acc.battleTag) or "Battle.net"
     DB.channel = { type = "BN_WHISPER", target = id, label = (label:gsub("#%d+$", "")), sector = 4,
+                   tag = acc and not hidden(acc.battleTag) and acc.battleTag or nil,
                    sub = DB.channel and DB.channel.type == "BN_WHISPER" and DB.channel.target == id and DB.channel.sub or "Friends" }
   end)
 end
@@ -2131,7 +2146,7 @@ local function ctxTerms()
     local name, _, _, _, _, _, _, _, online = GetGuildRosterInfo(i)
     if name and online then add(short(name)) end
   end
-  for _, item in ipairs(friendsList()) do if not item[3] then add(item[1]) end end
+  for _, item in ipairs(friendsList()) do if not item[3] then add(item.character or item[1]) end end
   local unit = IsInRaid() and "raid" or "party"
   for i = 1, (GetNumGroupMembers and GetNumGroupMembers() or 0) do add(UnitName(unit .. i)) end
   return out

@@ -1,6 +1,6 @@
 {
- "version": "0.8.0",
+ "version": "0.8.1",
  "compat": 3,
  "after": "restart_wow",
- "notes": "- A quicker wheel! Whisper, Friends, Recent People and Emotes are now on the first wheel. Yell and world chats are under Public, and Options is now Settings.\n- WoW's chat follows the wheel. Pick a destination and the normal chat switches to it too.\n- See when it's listening, everywhere. The card now also shows when you talk into another text box, like a whisper or the auction house search."
+ "notes": "- A quicker wheel! Whisper, Friends, Recent People and Emotes are now on the first wheel. Yell and world chats are under Public, and Options is now Settings.\n- WoW's chat follows the wheel. Pick a destination and the normal chat switches to it too.\n- See when it's listening, everywhere. The card now also shows when you talk into another text box, like a whisper or the auction house search.\n- Battle.net friends now get your whisper on Battle.net. Even while they're playing on your realm."
 }

@@ -2,10 +2,11 @@
 
 Players see this list in the game too, in the "What's new" window (`/mydeck news`).
 
-## 0.8.0
+## 0.8.1
 - **A quicker wheel!** Whisper, Friends, Recent People and Emotes are now on the first wheel. Yell and world chats are under Public, and Options is now Settings.
 - **WoW's chat follows the wheel.** Pick a destination and the normal chat switches to it too.
 - **See when it's listening, everywhere.** The card now also shows when you talk into another text box, like a whisper or the auction house search.
+- **Battle.net friends now get your whisper on Battle.net.** Even while they're playing on your realm.
 
 ## 0.7.1
 - **Boss fights no longer break your buttons!** When someone wrote in party chat during a boss fight, the game could start refusing your controller ("Interface action failed") until you logged out and back in. Fixed.
