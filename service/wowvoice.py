@@ -401,7 +401,8 @@ class Engine:
             vocab = (" Vocabulary hints: " + ", ".join(self.terms) + ".") if self.terms else ""
             if self.kind == "gemini":
                 self.prompt = (
-                    "Transcribe the spoken audio verbatim for World of Warcraft chat. "
+                    "Transcribe the spoken audio verbatim for World of Warcraft chat, "
+                    "using proper capitalization and punctuation. "
                     "Output ONLY the transcribed text—no quotes, labels, or commentary."
                     + vocab
                 )
@@ -451,8 +452,6 @@ class Engine:
 
 def clean(text):
     text = " ".join(text.split())
-    if text.endswith(".") and not text.endswith(".."):
-        text = text[:-1]                  # chat lines rarely end with a period
     return text[:CHAT_MAX]
 
 
