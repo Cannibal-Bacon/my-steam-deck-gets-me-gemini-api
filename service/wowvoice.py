@@ -9,14 +9,15 @@
 Send modes: countdown (default 2 s, a draining bar in WoW), immediate, wait (A sends). R4 itself never sends:
 holding it again while a text waits adds to that text (user rule, 2026-11-28).
 
-Engine: Parakeet unified-en on the GPU (Vulkan, transcribe.cpp) + names correction (namefix.py);
+Engine: Gemini API (gemini-3.5-flash-lite) by default with lazy-loaded Parakeet fallback;
+--engine parakeet: Parakeet unified-en on the GPU (Vulkan, transcribe.cpp) + names correction (namefix.py);
 --engine qwen: Qwen3-ASR 1.7B with names as context (more accurate, ~3-4 s in game).
 The tool signals the addon with Ctrl+Shift+F9..F12 (type nothing) and presses Enter itself to send.
 It types only when WoW is the active window; otherwise the text goes to the clipboard.
 Every dictation is kept in service/history/ (audio + json), newest HISTORY_KEEP.
 
 Run (from ~/my-steam-deck-gets-me, ONE instance only):  envs/sherpa/bin/python service/wowvoice.py
-        [--send-mode countdown|immediate|wait] [--countdown 2] [--engine parakeet|qwen] [--no-addon]
+        [--send-mode countdown|immediate|wait] [--countdown 2] [--engine gemini|parakeet|qwen] [--no-addon]
 """
 
 import argparse
@@ -334,14 +335,44 @@ def _count_speech(vad, audio16, w):
 
 # ----------------------------------------------------------------- the engine
 class Engine:
-    def __init__(self, names_file, kind="parakeet"):
-        import transcribe_cpp as tc
-        tc.set_log_callback(lambda level, msg: level in (2, 3) and print("engine:", msg.strip(), flush=True))
-        self.tc = tc
+    def __init__(self, names_file, kind="gemini"):
         self.kind = kind
         self.names_file = Path(names_file)
         self.names_mtime = None
         self.prompt = None
+        self.terms = []
+        self.session = None
+        self.tc = None
+        self.model = None
+
+        if kind == "gemini":
+            import io
+            from google import genai
+            from google.genai import types
+            key_file = ROOT / "gemini_api_key.txt"
+            api_key = (
+                key_file.read_text(encoding="utf-8").strip()
+                if key_file.exists()
+                else os_environ.get("GEMINI_API_KEY")
+            )
+            if not api_key:
+                log(f"WARNING: No API key in {key_file} or GEMINI_API_KEY; will fall back to Parakeet")
+                self.client = None
+            else:
+                self.client = genai.Client(api_key=api_key)
+            self.types = types
+            self.io = io
+            self.model_name = "gemini-3.5-flash-lite"
+            self.device = f"Gemini API ({self.model_name}) with Parakeet fallback"
+            return
+
+        self._load_local(kind)
+
+    def _load_local(self, kind="parakeet"):
+        """Load Parakeet or Qwen locally (used directly or lazy-loaded on Gemini error)."""
+        import transcribe_cpp as tc
+        tc.set_log_callback(lambda level, msg: level in (2, 3) and print("engine:", msg.strip(), flush=True))
+        self.tc = tc
         device = next(d for d in tc.backends() if d.kind == "vulkan")
         self.model = tc.Model(str(MODELS[kind]), device=device)
         self.session = self.model.session(n_threads=4, n_ctx=4096 if kind == "qwen" else 0)
@@ -366,12 +397,50 @@ class Engine:
                     f"{time.strftime('%H:%M', time.localtime(saved_at)) if saved_at else '?'})")
             plural_ok = set(ctx)
             terms += ctx
-            self.prompt = "World of Warcraft chat." + (" Vocabulary: " + ", ".join(terms) + "." if terms else "")
+            self.terms = terms[:1000]
+            vocab = (" Vocabulary hints: " + ", ".join(self.terms) + ".") if self.terms else ""
+            if self.kind == "gemini":
+                self.prompt = (
+                    "Transcribe the spoken audio verbatim for World of Warcraft chat. "
+                    "Output ONLY the transcribed text—no quotes, labels, or commentary."
+                    + vocab
+                )
+            else:
+                self.prompt = "World of Warcraft chat." + (" Vocabulary: " + ", ".join(terms) + "." if terms else "")
             self.fixer = NameFixer(terms, plural_ok=plural_ok)
             log(f"names: {len(terms)} terms from {self.names_file.name}")
 
     def transcribe(self, audio16):
         self.refresh_names()
+        if self.kind == "gemini":
+            if self.client is not None:
+                try:
+                    pcm16 = (np.clip(audio16, -1.0, 1.0) * 32767).astype(np.int16)
+                    buf = self.io.BytesIO()
+                    with wave.open(buf, "wb") as w:
+                        w.setnchannels(1)
+                        w.setsampwidth(2)
+                        w.setframerate(16000)
+                        w.writeframes(pcm16.tobytes())
+
+                    resp = self.client.models.generate_content(
+                        model=self.model_name,
+                        contents=[
+                            self.types.Part.from_bytes(data=buf.getvalue(), mime_type="audio/wav"),
+                            self.prompt,
+                        ],
+                        config=self.types.GenerateContentConfig(
+                            temperature=0.0,
+                        ),
+                    )
+                    return (resp.text or "").strip()
+                except Exception as e:
+                    log(f"Gemini API error ({e!r}); falling back to Parakeet")
+
+            if self.session is None:
+                self._load_local("parakeet")
+            return self.session.run(audio16, language="en").text.strip()
+
         if self.kind != "qwen":                       # Parakeet: names are applied afterwards (namefix)
             return self.session.run(audio16, language="en").text.strip()
         try:
@@ -581,8 +650,8 @@ def main():
     import queue
     parser = argparse.ArgumentParser()
     parser.add_argument("--button", default=None, choices=list(BUTTONS))
-    parser.add_argument("--engine", default="parakeet", choices=["parakeet", "qwen"],
-                        help="parakeet: GPU ~0.3 s + names correction; qwen: GPU, names as context, ~3-4 s in game")
+    parser.add_argument("--engine", default="gemini", choices=["gemini", "parakeet", "qwen"],
+                        help="gemini: Gemini API (gemini-3.5-flash-lite) + Parakeet fallback; parakeet/qwen: local GPU")
     parser.add_argument("--names", default=str(HERE / "wow_terms.txt"))
     parser.add_argument("--send-mode", default=None, choices=["countdown", "immediate", "wait"],
                         help="countdown: send after --countdown s (A sends now, a double tap stops it); "
@@ -644,7 +713,9 @@ def main():
     engine.refresh_names()
     import soundfile as sf                                         # warm up on real speech: an LLM
     warm_file = HERE / "warmup.wav"                                # decoder can loop on silence
-    if warm_file.exists():
+    if args.engine == "gemini":
+        log("warm-up skipped: using Gemini API (Parakeet lazy-loads on error)")
+    elif warm_file.exists():
         warm, _ = sf.read(str(warm_file), dtype="int16")
         log(f"warm-up: \"{engine.transcribe(to16k(warm))}\"")
     elif args.engine == "parakeet":                                # no own recording (public copy): soft noise
@@ -963,7 +1034,8 @@ def main():
 
     import updater
 
-    threading.Thread(target=updater.auto_update, args=(wow_running, log), daemon=True).start()
+    # Auto-updater disabled so local Gemini API modifications aren't overwritten
+    # threading.Thread(target=updater.auto_update, args=(wow_running, log), daemon=True).start()
 
     def update_watch():
         """Check again every time WoW starts (inotify: Wow.exe opened), not only when the app wakes up."""
@@ -983,7 +1055,7 @@ def main():
                 while ino.read(0):
                     pass
 
-    threading.Thread(target=update_watch, daemon=True).start()
+    # threading.Thread(target=update_watch, daemon=True).start()
 
     threading.Thread(target=watch_send_mode, daemon=True).start()
 
