@@ -5,7 +5,7 @@
 
 **Talk to your party without taking your hands off the Steam Deck.**
 
-Free, open-source, offline **voice-to-text for WoW Forever on the Steam Deck**. Hold a button, speak into the Deck’s built-in mic, and your words appear in chat. No on-screen keyboard. Your audio stays on your Deck. English only.
+Free, open-source, ~~offline~~ now with big brother Gemini **voice-to-text for WoW Forever on the Steam Deck**. Hold a button, speak into the Deck’s built-in mic, and your words appear in chat. No on-screen keyboard. Your audio stays on your Deck. English only.
 
 [Install](#install) · [Controls](#controls) · [Test results](#test-results) · [CurseForge](https://www.curseforge.com/wow/addons/my-steam-deck-gets-me) · [Video](https://youtu.be/q2rwoR5S3Kg)
 
