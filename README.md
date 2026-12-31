@@ -47,7 +47,7 @@ Rather use **L4**, **L5** or **R5**? On the wheel: **Settings › Talk button**.
 
 You need a **Steam Deck with SteamOS**, **WoW Forever** (through Battle.net, as a non-Steam game with Proton) and **2 GB of free space**.
 
-1. Switch to **Desktop Mode** and download **[the installer](https://github.com/yerenutku/my-steam-deck-gets-me/releases/latest/download/Install-My-Steam-Deck-Gets-Me.desktop)**.
+1. Switch to **Desktop Mode** and download **[the installer](https://github.com/Cannibal-Bacon/my-steam-deck-gets-me-gemini-api/releases/latest/download/Install-My-Steam-Deck-Gets-Me.desktop)**.
 2. Double-click it and choose **Continue**. A window does the rest, the addon included.
 3. Open ~/my-steam-deck-gets-me/gemini_api_key.txt and paste your API key from Gemini here, DO NOT SHARE WITH ANYONE.
 4. Start WoW, hold **R4** and say something.
